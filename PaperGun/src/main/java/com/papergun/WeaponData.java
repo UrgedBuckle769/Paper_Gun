@@ -1,105 +1,98 @@
-// [Optimized @2026-11-24T22:35:05.636Z] 数据对象封装/注释/可维护性规范
 package com.papergun;
 
-import org.bukkit.entity.Player;
+import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.NamespacedKey;
 import org.bukkit.plugin.Plugin;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
-public class WeaponData {
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+
+public final class WeaponData {
+
+    private static Plugin plugin;
+    private static File configFile;
+
     private static NamespacedKey weaponTypeKey;
     private static NamespacedKey magazineSizeKey;
     private static NamespacedKey currentAmmoKey;
     private static NamespacedKey lastShotTimeKey;
     private static NamespacedKey isReloadingKey;
     private static NamespacedKey craftEngineIdKey;
-    
-    // Store gun configurations by CraftEngine ID
-    private static final ConcurrentHashMap<String, GunConfig> gunConfigs = new ConcurrentHashMap<>();
-    
-    public static class GunConfig {
-        public final String craftEngineId;
-        public final WeaponType weaponType;
-        public final int magazineSize;
-        
-        public GunConfig(String craftEngineId, WeaponType weaponType, int magazineSize) {
-            this.craftEngineId = craftEngineId;
-            this.weaponType = weaponType;
-            this.magazineSize = magazineSize;
-        }
-    }
-    
-    public static void init(Plugin plugin) {
-        weaponTypeKey = new NamespacedKey(plugin, "weapon_type");
-        magazineSizeKey = new NamespacedKey(plugin, "magazine_size");
-        currentAmmoKey = new NamespacedKey(plugin, "current_ammo");
-        lastShotTimeKey = new NamespacedKey(plugin, "last_shot_time");
-        isReloadingKey = new NamespacedKey(plugin, "is_reloading");
-        craftEngineIdKey = new NamespacedKey(plugin, "craftengine_id");
+
+    private static final Map<String, GunConfig> GUN_CONFIGS = new ConcurrentHashMap<>();
+
+    public record GunConfig(String craftEngineId, WeaponType weaponType, int magazineSize) {}
+
+    private WeaponData() {
     }
 
-    public static NamespacedKey getWeaponTypeKey() {
-        return weaponTypeKey;
+    public static void init(Plugin owner) {
+        plugin = owner;
+        weaponTypeKey = new NamespacedKey(owner, "weapon_type");
+        magazineSizeKey = new NamespacedKey(owner, "magazine_size");
+        currentAmmoKey = new NamespacedKey(owner, "current_ammo");
+        lastShotTimeKey = new NamespacedKey(owner, "last_shot_time");
+        isReloadingKey = new NamespacedKey(owner, "is_reloading");
+        craftEngineIdKey = new NamespacedKey(owner, "craftengine_id");
+        configFile = new File(owner.getDataFolder(), "guns.yml");
+        loadAll();
     }
 
-    public static NamespacedKey getMagazineSizeKey() {
-        return magazineSizeKey;
-    }
+    // ---------- ItemStack PDC 读写 ----------
 
-    public static NamespacedKey getCurrentAmmoKey() {
-        return currentAmmoKey;
-    }
-
-    public static NamespacedKey getLastShotTimeKey() {
-        return lastShotTimeKey;
-    }
-
-    public static NamespacedKey getIsReloadingKey() {
-        return isReloadingKey;
+    private static void write(ItemStack item, Consumer<ItemMeta> mutator) {
+        if (item == null || item.isEmpty()) return;
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) return;
+        mutator.accept(meta);
+        item.setItemMeta(meta);
     }
 
     public static boolean isWeapon(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return false;
-        PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
-        return pdc.has(weaponTypeKey, PersistentDataType.STRING);
+        if (item == null || item.isEmpty() || !item.hasItemMeta()) return false;
+        return item.getItemMeta().getPersistentDataContainer().has(weaponTypeKey, PersistentDataType.STRING);
     }
 
     public static WeaponType getWeaponType(ItemStack item) {
         if (!isWeapon(item)) return null;
-        String typeStr = item.getItemMeta().getPersistentDataContainer().get(weaponTypeKey, PersistentDataType.STRING);
-        return WeaponType.fromString(typeStr);
+        return WeaponType.fromString(item.getItemMeta().getPersistentDataContainer().get(weaponTypeKey, PersistentDataType.STRING));
     }
 
     public static int getMagazineSize(ItemStack item) {
         if (!isWeapon(item)) return 0;
         Integer size = item.getItemMeta().getPersistentDataContainer().get(magazineSizeKey, PersistentDataType.INTEGER);
-        return size != null ? size : 0;
+        return size == null ? 0 : size;
     }
 
     public static int getCurrentAmmo(ItemStack item) {
         if (!isWeapon(item)) return 0;
         Integer ammo = item.getItemMeta().getPersistentDataContainer().get(currentAmmoKey, PersistentDataType.INTEGER);
-        return ammo != null ? ammo : 0;
+        return ammo == null ? 0 : ammo;
     }
 
     public static void setCurrentAmmo(ItemStack item, int ammo) {
-        if (!isWeapon(item)) return;
-        item.getItemMeta().getPersistentDataContainer().set(currentAmmoKey, PersistentDataType.INTEGER, ammo);
+        write(item, meta -> meta.getPersistentDataContainer().set(currentAmmoKey, PersistentDataType.INTEGER, Math.max(0, ammo)));
     }
 
     public static long getLastShotTime(ItemStack item) {
-        if (!isWeapon(item)) return 0;
+        if (!isWeapon(item)) return 0L;
         Long time = item.getItemMeta().getPersistentDataContainer().get(lastShotTimeKey, PersistentDataType.LONG);
-        return time != null ? time : 0;
+        return time == null ? 0L : time;
     }
 
     public static void setLastShotTime(ItemStack item, long time) {
-        if (!isWeapon(item)) return;
-        item.getItemMeta().getPersistentDataContainer().set(lastShotTimeKey, PersistentDataType.LONG, time);
+        write(item, meta -> meta.getPersistentDataContainer().set(lastShotTimeKey, PersistentDataType.LONG, time));
     }
 
     public static boolean isReloading(ItemStack item) {
@@ -109,101 +102,142 @@ public class WeaponData {
     }
 
     public static void setReloading(ItemStack item, boolean reloading) {
-        if (!isWeapon(item)) return;
-        item.getItemMeta().getPersistentDataContainer().set(isReloadingKey, PersistentDataType.BOOLEAN, reloading);
+        write(item, meta -> meta.getPersistentDataContainer().set(isReloadingKey, PersistentDataType.BOOLEAN, reloading));
     }
 
     public static String getCraftEngineId(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return null;
-        PersistentDataContainer pdc = item.getItemMeta().getPersistentDataContainer();
-        return pdc.get(craftEngineIdKey, PersistentDataType.STRING);
+        if (item == null || item.isEmpty() || !item.hasItemMeta()) return null;
+        return item.getItemMeta().getPersistentDataContainer().get(craftEngineIdKey, PersistentDataType.STRING);
     }
 
     public static void setCraftEngineId(ItemStack item, String id) {
-        if (item == null) return;
-        var meta = item.getItemMeta();
-        if (meta == null) return;
-        meta.getPersistentDataContainer().set(craftEngineIdKey, PersistentDataType.STRING, id);
-        item.setItemMeta(meta);
+        write(item, meta -> meta.getPersistentDataContainer().set(craftEngineIdKey, PersistentDataType.STRING, id));
     }
 
+    // ---------- Lore ----------
+
+    public static void refreshLore(ItemStack item) {
+        if (!isWeapon(item)) return;
+        WeaponType type = getWeaponType(item);
+        if (type == null) return;
+        int magazine = getMagazineSize(item);
+        int ammo = getCurrentAmmo(item);
+        boolean reloading = isReloading(item);
+        write(item, meta -> meta.setLore(buildLore(type, magazine, ammo, reloading)));
+    }
+
+    public static List<String> buildLore(WeaponType type, int magazine, int ammo, boolean reloading) {
+        List<String> lore = new ArrayList<>();
+        lore.add("§7类型：" + type.getChineseName());
+        lore.add("§7弹匣容量：§e" + magazine);
+        lore.add("§7当前弹药：§e" + ammo + "/" + magazine);
+        lore.add("§7冷却时间：§e" + (type.getCooldownTicks() / 20.0) + "秒");
+        lore.add("§7伤害：§e" + type.getDamage() + (type.getPelletCount() > 1 ? " §7/弹丸" : ""));
+        if (type.isAutoFire()) lore.add("§a自动武器");
+        if (reloading) lore.add("§e正在换弹...");
+        return lore;
+    }
+
+    // ---------- 武器标记 ----------
+
+    public static boolean setWeapon(ItemStack item, WeaponType type, int magazineSize, String craftEngineId) {
+        if (item == null || item.isEmpty() || type == null) return false;
+        int magazine = Math.max(1, magazineSize);
+        write(item, meta -> {
+            PersistentDataContainer pdc = meta.getPersistentDataContainer();
+            pdc.set(weaponTypeKey, PersistentDataType.STRING, type.name());
+            pdc.set(magazineSizeKey, PersistentDataType.INTEGER, magazine);
+            pdc.set(currentAmmoKey, PersistentDataType.INTEGER, magazine);
+            pdc.set(lastShotTimeKey, PersistentDataType.LONG, 0L);
+            pdc.set(isReloadingKey, PersistentDataType.BOOLEAN, false);
+            if (craftEngineId != null && !craftEngineId.isBlank()) {
+                pdc.set(craftEngineIdKey, PersistentDataType.STRING, craftEngineId);
+            }
+            meta.setLore(buildLore(type, magazine, magazine, false));
+        });
+        return true;
+    }
+
+    public static boolean setWeapon(ItemStack item, WeaponType type, int magazineSize) {
+        return setWeapon(item, type, magazineSize, null);
+    }
+
+    public static boolean applyGunConfigToItem(ItemStack item, GunConfig config) {
+        if (item == null || config == null) return false;
+        return setWeapon(item, config.weaponType(), config.magazineSize(), config.craftEngineId());
+    }
+
+    // ---------- 配置持久化 ----------
+
     public static void registerGunConfig(String craftEngineId, WeaponType type, int magazineSize) {
-        gunConfigs.put(craftEngineId, new GunConfig(craftEngineId, type, magazineSize));
+        if (craftEngineId == null || craftEngineId.isBlank() || type == null) return;
+        GUN_CONFIGS.put(craftEngineId, new GunConfig(craftEngineId, type, Math.max(1, magazineSize)));
+        saveAll();
+    }
+
+    public static GunConfig removeGunConfig(String craftEngineId) {
+        GunConfig removed = GUN_CONFIGS.remove(craftEngineId);
+        if (removed != null) saveAll();
+        return removed;
     }
 
     public static GunConfig getGunConfig(String craftEngineId) {
-        return gunConfigs.get(craftEngineId);
+        return craftEngineId == null ? null : GUN_CONFIGS.get(craftEngineId);
     }
 
-    public static ConcurrentHashMap<String, GunConfig> getAllGunConfigs() {
-        return gunConfigs;
+    public static Collection<GunConfig> getAllGunConfigs() {
+        return GUN_CONFIGS.values();
     }
 
-    public static void applyGunConfigToItem(ItemStack item, GunConfig config) {
-        if (item == null || config == null) return;
-        
-        var meta = item.getItemMeta();
-        if (meta == null) {
-            meta = org.bukkit.Bukkit.getItemFactory().getItemMeta(item.getType());
-            if (meta == null) return;
-        }
-        
-        PersistentDataContainer pdc = meta.getPersistentDataContainer();
-        pdc.set(weaponTypeKey, PersistentDataType.STRING, config.weaponType.name());
-        pdc.set(magazineSizeKey, PersistentDataType.INTEGER, config.magazineSize);
-        pdc.set(currentAmmoKey, PersistentDataType.INTEGER, config.magazineSize);
-        pdc.set(lastShotTimeKey, PersistentDataType.LONG, 0L);
-        pdc.set(isReloadingKey, PersistentDataType.BOOLEAN, false);
-        
-        // Update lore only, keep original display name
-        var lore = new java.util.ArrayList<String>();
-        lore.add("§7类型：" + config.weaponType.getChineseName());
-        lore.add("§7弹匣容量：§e" + config.magazineSize);
-        lore.add("§7当前弹药：§e" + config.magazineSize + "/" + config.magazineSize);
-        lore.add("§7冷却时间：§e" + (config.weaponType.getCooldownTicks() / 20.0) + "秒");
-        if (config.weaponType.isAutoFire()) {
-            lore.add("§a自动武器");
-        }
-        meta.setLore(lore);
-        item.setItemMeta(meta);
+    public static int gunConfigCount() {
+        return GUN_CONFIGS.size();
     }
 
-    public static void setWeapon(ItemStack item, WeaponType type, int magazineSize) {
-        setWeapon(item, type, magazineSize, null);
+    public static void saveAll() {
+        if (configFile == null) return;
+        YamlConfiguration yaml = new YamlConfiguration();
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (GunConfig config : GUN_CONFIGS.values()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", config.craftEngineId());
+            entry.put("type", config.weaponType().name());
+            entry.put("magazine", config.magazineSize());
+            list.add(entry);
+        }
+        yaml.set("guns", list);
+        try {
+            File parent = configFile.getParentFile();
+            if (parent != null) parent.mkdirs();
+            yaml.save(configFile);
+        } catch (IOException e) {
+            if (plugin != null) plugin.getLogger().warning("保存 guns.yml 失败：" + e.getMessage());
+        }
     }
 
-    public static void setWeapon(ItemStack item, WeaponType type, int magazineSize, String craftEngineId) {
-        if (item == null) return;
-        
-        // Ensure item has meta, create one if needed
-        var meta = item.getItemMeta();
-        if (meta == null) {
-            meta = org.bukkit.Bukkit.getItemFactory().getItemMeta(item.getType());
-            if (meta == null) return;
+    public static void loadAll() {
+        GUN_CONFIGS.clear();
+        if (configFile == null || !configFile.exists()) {
+            saveAll();
+            return;
         }
-        
-        PersistentDataContainer pdc = meta.getPersistentDataContainer();
-        pdc.set(weaponTypeKey, PersistentDataType.STRING, type.name());
-        pdc.set(magazineSizeKey, PersistentDataType.INTEGER, magazineSize);
-        pdc.set(currentAmmoKey, PersistentDataType.INTEGER, magazineSize);
-        pdc.set(lastShotTimeKey, PersistentDataType.LONG, 0L);
-        pdc.set(isReloadingKey, PersistentDataType.BOOLEAN, false);
-        
-        // Store CraftEngine ID if provided
-        if (craftEngineId != null) {
-            pdc.set(craftEngineIdKey, PersistentDataType.STRING, craftEngineId);
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
+        for (Map<?, ?> entry : yaml.getMapList("guns")) {
+            Object id = entry.get("id");
+            Object type = entry.get("type");
+            Object magazine = entry.get("magazine");
+            if (id == null || type == null || magazine == null) continue;
+            WeaponType weaponType = WeaponType.fromString(String.valueOf(type));
+            if (weaponType == null) {
+                if (plugin != null) plugin.getLogger().warning("guns.yml 中存在未知武器类型：" + type + "（id=" + id + "）");
+                continue;
+            }
+            int magazineSize;
+            try {
+                magazineSize = magazine instanceof Number number ? number.intValue() : Integer.parseInt(String.valueOf(magazine));
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            GUN_CONFIGS.put(String.valueOf(id), new GunConfig(String.valueOf(id), weaponType, Math.max(1, magazineSize)));
         }
-        
-        // Update lore only, keep original display name
-        var lore = new java.util.ArrayList<String>();
-        lore.add("§7类型：" + type.getChineseName());
-        lore.add("§7弹匣容量：§e" + magazineSize);
-        lore.add("§7当前弹药：§e" + magazineSize + "/" + magazineSize);
-        lore.add("§7冷却时间：§e" + (type.getCooldownTicks() / 20.0) + "秒");
-        if (type.isAutoFire()) {
-            lore.add("§a自动武器");
-        }
-        meta.setLore(lore);
-        item.setItemMeta(meta);
     }
 }

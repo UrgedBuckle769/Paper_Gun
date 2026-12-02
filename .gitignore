@@ -129,3 +129,7 @@ __pycache__/
 *.temp
 *.backup
 .springfuse/
+
+# local compile deps and build output
+libs/
+build/
