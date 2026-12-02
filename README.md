@@ -16,21 +16,25 @@
 - **狙击爆头**：命中点高于目标身体 70% 高度时伤害 ×2.5
 - **霰弹散射**：一发 5 颗弹丸，每颗独立射线判定
 - **火箭筒**：虚拟抛射物飞行，命中实体/方块后 6 格范围爆炸，按距离衰减，**不破坏方块**
-- **CraftEngine 集成**：不依赖其 API，识别物品 PDC 键 `craftengine_id` 或 lore 中的 `craftengine:id:xxx`
+- **CraftEngine 集成**：优先调用 CraftEngine 官方 API（`CraftEngineItems`）读取物品真实 ID，API 不可用时回退到 PDC 键 `craftengine_id` 或 lore 中的 `craftengine:id:xxx`
 - **动作栏 HUD**：实时显示弹药与换弹状态
 - **配置持久化**：`plugins/PaperGun/guns.yml` 保存所有 CraftEngine 枪械配置，重启不丢
 
 ## 安装
 
-1. 把 `PaperGun-1.1.0.jar` 放进 `plugins/`
-2. （可选）同时安装 ProtocolLib 5.4.0+
-3. 重启服务器，插件生成 `plugins/PaperGun/guns.yml`
-4. 用命令给物品配置武器
+1. 把 `PaperGun-1.2.0.jar` 放进 `plugins/`
+2. （可选）同时安装 ProtocolLib 5.4.0+（远处枪声）
+3. （可选）同时安装 CraftEngine（官方 API 识别，推荐）
+4. 重启服务器，插件生成 `plugins/PaperGun/guns.yml`
+5. 用命令给物品配置武器
 
 ## 命令
 
 - `/papergun setweapon <类型> <弹匣>` —— 把主手物品设为武器
-- `/papergun setceweapon <craftengine:id> <类型> <弹匣>` —— 注册 CraftEngine 物品的武器配置
+- `/papergun setceweapon <类型> <弹匣>` —— 把手持的 CraftEngine 物品设为武器（ID 由官方 API 自动读取）
+- `/papergun setceweapon <craftengine:id> <类型> <弹匣>` —— 手动指定 ID 注册
+- `/papergun ceinfo` —— 查看 CraftEngine 接入状态与手持物品 ID
+- `/papergun ceinfo <craftengine:id>` —— 让 API 构建该物品再反查 ID，用于验证接入是否正常（控制台也可执行）
 - `/papergun addrpg <弹匣>` —— 把主手物品设为火箭筒
 - `/papergun listguns` —— 列出已注册配置
 - `/papergun delgun <id>` —— 删除配置
@@ -64,6 +68,20 @@ guns:
 用 `/papergun setceweapon` 添加会自动写入；也可以手改后 `/papergun reload`。
 玩家拿到对应 CraftEngine 物品时（切换手持、右键、拾取）会自动套用配置并刷新 lore。
 
+## 与 CraftEngine 的关系
+
+PaperGun 把 CraftEngine 当作**软依赖**（`plugin.yml` 里 `softdepend`），没装也能正常运行。
+
+识别物品 ID 的顺序：
+
+1. **CraftEngine 官方 API** —— `net.momirealms.craftengine.bukkit.api.CraftEngineItems#getCustomItemId(ItemStack)`，直接拿到插件注册的真实 `namespace:id`；
+2. **物品 PDC** —— 键 `papergun:craftengine_id`（本插件自动识别后写入）；
+3. **Lore 标记** —— `craftengine:id:xxx`。
+
+实现上用一个薄封装类 `CraftEngineHook` 隔离对 CraftEngine 类的静态引用，只有确认服务端装了 CraftEngine 且已启用时才会加载该类，因此没装 CraftEngine 的服务器不会出现 `NoClassDefFoundError`。如果运行期 API 调用抛异常，插件会立刻降级到第 2、3 步，并打一条日志。
+
+用 `/papergun ceinfo` 可以查看当前走的是哪条路、CraftEngine 已加载多少物品、手持物品解析出的 ID。
+
 ## 与 ProtocolLib 的关系
 
 插件把 ProtocolLib 当**软依赖**：装了它，火箭筒爆炸声对其他玩家会被替换成 `blast_far`（听感更远）；没装或协议不兼容时自动跳过，只打一条日志。射击、伤害、换弹均不依赖协议库。
@@ -75,7 +93,7 @@ cd PaperGun
 mvn clean package
 ```
 
-产物：`PaperGun/target/PaperGun-1.1.0.jar`。GitHub Actions 也可手动触发 `.github/workflows/build.yml` 构建（JDK 21）。
+产物：`PaperGun/target/PaperGun-1.2.0.jar`。GitHub Actions 也可手动触发 `.github/workflows/build.yml` 构建（JDK 21）。
 
 ## 目录结构
 

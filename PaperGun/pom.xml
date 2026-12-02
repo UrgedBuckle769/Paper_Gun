@@ -6,7 +6,7 @@
 
     <groupId>com.papergun</groupId>
     <artifactId>PaperGun</artifactId>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <packaging>jar</packaging>
     <name>PaperGun</name>
     <description>Gun plugin for Paper/Purpur 1.21.x</description>
@@ -16,12 +16,17 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <paper.version>1.21.11-R0.1-SNAPSHOT</paper.version>
         <protocollib.version>5.4.0</protocollib.version>
+        <craftengine.version>26.11</craftengine.version>
     </properties>
 
     <repositories>
         <repository>
             <id>papermc</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+        <repository>
+            <id>momirealms</id>
+            <url>https://repo.momirealms.net/releases/</url>
         </repository>
     </repositories>
 
@@ -36,6 +41,19 @@
             <groupId>net.dmulloy2</groupId>
             <artifactId>ProtocolLib</artifactId>
             <version>${protocollib.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- CraftEngine：可选依赖，服务端未安装时通过 CraftEngineSupport 自动回退 -->
+        <dependency>
+            <groupId>net.momirealms</groupId>
+            <artifactId>craft-engine-bukkit</artifactId>
+            <version>${craftengine.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.momirealms</groupId>
+            <artifactId>craft-engine-core</artifactId>
+            <version>${craftengine.version}</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>

@@ -4,7 +4,7 @@ main: com.papergun.PaperGunPlugin
 api-version: '1.21'
 description: Gun plugin for Paper/Purpur 1.21.x
 authors: [ABYDOS-Server-Team, Shiroko0516L]
-softdepend: [ProtocolLib]
+softdepend: [ProtocolLib, CraftEngine]
 
 commands:
   papergun:
