@@ -4,89 +4,75 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.NamespacedKey;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.inventory.meta.ItemMeta;
 
+import java.util.List;
+
+/**
+ * 宽松的 CraftEngine 集成：不依赖 CraftEngine 的 API，
+ * 只识别物品上的 PDC 键 craftengine_id，或 lore 中的 "craftengine:id:xxx" 文本。
+ */
 public class CraftEngineListener implements Listener {
-    
+
+    private static final String LORE_MARKER = "craftengine:id:";
+
     private final PaperGunPlugin plugin;
-    
+
     public CraftEngineListener(PaperGunPlugin plugin) {
         this.plugin = plugin;
     }
-    
+
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerItemHeld(PlayerItemHeldEvent event) {
-        Player player = event.getPlayer();
-        ItemStack newItem = player.getInventory().getItem(event.getNewSlot());
-        
-        if (newItem != null && newItem.hasItemMeta()) {
-            checkAndApplyCraftEngineGun(player, newItem);
-        }
+    public void onItemHeld(PlayerItemHeldEvent event) {
+        ItemStack item = event.getPlayer().getInventory().getItem(event.getNewSlot());
+        tryApply(event.getPlayer(), item);
     }
-    
+
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onPlayerInteract(PlayerInteractEvent event) {
-        Player player = event.getPlayer();
-        ItemStack item = event.getItem();
-        
-        if (item != null && item.hasItemMeta()) {
-            checkAndApplyCraftEngineGun(player, item);
+    public void onInteract(PlayerInteractEvent event) {
+        tryApply(event.getPlayer(), event.getItem());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        tryApply(player, event.getItem().getItemStack());
+    }
+
+    private void tryApply(Player player, ItemStack item) {
+        if (item == null || item.isEmpty() || !item.hasItemMeta()) return;
+        if (WeaponData.isWeapon(item)) return;
+
+        String craftEngineId = resolveCraftEngineId(item);
+        if (craftEngineId == null) return;
+
+        WeaponData.GunConfig config = WeaponData.getGunConfig(craftEngineId);
+        if (config == null) return;
+
+        if (WeaponData.applyGunConfigToItem(item, config)) {
+            player.sendActionBar("§a已应用武器配置：" + config.weaponType().getChineseName());
         }
     }
-    
-    private void checkAndApplyCraftEngineGun(Player player, ItemStack item) {
-        if (!item.hasItemMeta()) return;
-        
-        // Try to get CraftEngine ID from item's custom data
-        String craftEngineId = getCraftEngineIdFromItem(item);
-        
-        if (craftEngineId != null) {
-            WeaponData.GunConfig config = WeaponData.getGunConfig(craftEngineId);
-            
-            if (config != null) {
-                // Check if item already has weapon data
-                if (!WeaponData.isWeapon(item)) {
-                    // Apply the gun config to this item
-                    WeaponData.applyGunConfigToItem(item, config);
-                    player.sendMessage("§e已自动应用武器配置：" + config.weaponType.getChineseName());
-                }
-            }
+
+    private String resolveCraftEngineId(ItemStack item) {
+        String fromPdc = WeaponData.getCraftEngineId(item);
+        if (fromPdc != null && !fromPdc.isBlank()) return fromPdc;
+
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null || !meta.hasLore()) return null;
+        List<String> lore = meta.getLore();
+        if (lore == null) return null;
+        for (String line : lore) {
+            int index = line.indexOf(LORE_MARKER);
+            if (index < 0) continue;
+            String rest = line.substring(index + LORE_MARKER.length()).trim();
+            if (rest.isEmpty()) continue;
+            return rest.split("\\s+")[0];
         }
-    }
-    
-    private String getCraftEngineIdFromItem(ItemStack item) {
-        // Method 1: Check our stored PDC key
-        var meta = item.getItemMeta();
-        if (meta != null) {
-            var pdc = meta.getPersistentDataContainer();
-            NamespacedKey ceKey = new NamespacedKey(plugin, "craftengine_id");
-            String storedId = pdc.get(ceKey, PersistentDataType.STRING);
-            if (storedId != null) {
-                return storedId;
-            }
-        }
-        
-        // Method 2: Try to get from lore for CraftEngine ID pattern like "custom_data/craftengine:id:xxxx:xxxxx"
-        if (meta != null && meta.hasLore()) {
-            var lore = meta.getLore();
-            if (lore != null) {
-                for (String line : lore) {
-                    if (line.contains("craftengine:id:")) {
-                        int idx = line.indexOf("craftengine:id:");
-                        String fullId = line.substring(idx);
-                        // Extract just the ID part after "craftengine:id:"
-                        if (fullId.startsWith("craftengine:id:")) {
-                            return fullId.substring("craftengine:id:".length()).split("\\s")[0];
-                        }
-                    }
-                }
-            }
-        }
-        
         return null;
     }
 }

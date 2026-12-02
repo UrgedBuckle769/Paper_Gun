@@ -1,19 +1,15 @@
-# [Optimized 2026-11-24T22:35:24.269Z] 命令/权限项补充与中英文注释标准化
 name: PaperGun
 version: '${project.version}'
 main: com.papergun.PaperGunPlugin
-api-version: '1.20'
-description: A gun plugin for PurPur/Paper servers
-authors:
-  - ABYDOS-Server-Team
-  - Shiroko0516L
-  
-depend: [ProtocolLib]
+api-version: '1.21'
+description: Gun plugin for Paper/Purpur 1.21.x
+authors: [ABYDOS-Server-Team, Shiroko0516L]
+softdepend: [ProtocolLib]
 
 commands:
   papergun:
     description: Main command for PaperGun
-    usage: /papergun <setweapon|setceweapon|listguns|delgun> ...
+    usage: /papergun <setweapon|setceweapon|listguns|delgun|addrpg|reload>
     permission: papergun.admin
 
 permissions:
