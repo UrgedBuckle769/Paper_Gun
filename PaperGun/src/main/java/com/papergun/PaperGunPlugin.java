@@ -13,6 +13,7 @@ public class PaperGunPlugin extends JavaPlugin {
         instance = this;
 
         WeaponData.init(this);
+        CraftEngineSupport.init(this);
 
         PaperGunCommand command = new PaperGunCommand(this);
         PluginCommand papergun = getCommand("papergun");
@@ -28,8 +29,10 @@ public class PaperGunPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new CraftEngineListener(this), this);
 
         getLogger().info("PaperGun 已启用（Paper/Purpur 1.21.x）");
+        getLogger().info("CraftEngine 识别方式: " + CraftEngineSupport.statusLine());
         getLogger().info("使用 /papergun setweapon <类型> <弹匣容量> 给手持物品配置武器");
-        getLogger().info("使用 /papergun setceweapon <craftengine:id:xxx> <类型> <弹匣容量> 注册 CraftEngine 武器");
+        getLogger().info("使用 /papergun setceweapon <类型> <弹匣容量> 把手持的 CraftEngine 物品设为枪");
+        getLogger().info("或 /papergun setceweapon <craftengine:id:xxx> <类型> <弹匣容量> 手动指定 ID");
         getLogger().info("支持类型: pistol, revolver, rifle, assault_rifle, sniper_rifle, shotgun, rpg");
     }
 

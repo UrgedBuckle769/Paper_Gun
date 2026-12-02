@@ -8,17 +8,15 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-
-import java.util.List;
 
 /**
- * 宽松的 CraftEngine 集成：不依赖 CraftEngine 的 API，
- * 只识别物品上的 PDC 键 craftengine_id，或 lore 中的 "craftengine:id:xxx" 文本。
+ * 把 CraftEngine 物品自动套用成枪械：
+ * 玩家切换手持、右键、拾取时，解析物品的 CraftEngine ID，
+ * 命中 guns.yml 里的配置就给物品打上武器标记。
+ *
+ * <p>ID 识别优先走 CraftEngine 官方 API，见 {@link CraftEngineSupport}。
  */
 public class CraftEngineListener implements Listener {
-
-    private static final String LORE_MARKER = "craftengine:id:";
 
     private final PaperGunPlugin plugin;
 
@@ -47,7 +45,7 @@ public class CraftEngineListener implements Listener {
         if (item == null || item.isEmpty() || !item.hasItemMeta()) return;
         if (WeaponData.isWeapon(item)) return;
 
-        String craftEngineId = resolveCraftEngineId(item);
+        String craftEngineId = CraftEngineSupport.detectId(item);
         if (craftEngineId == null) return;
 
         WeaponData.GunConfig config = WeaponData.getGunConfig(craftEngineId);
@@ -56,23 +54,5 @@ public class CraftEngineListener implements Listener {
         if (WeaponData.applyGunConfigToItem(item, config)) {
             player.sendActionBar("§a已应用武器配置：" + config.weaponType().getChineseName());
         }
-    }
-
-    private String resolveCraftEngineId(ItemStack item) {
-        String fromPdc = WeaponData.getCraftEngineId(item);
-        if (fromPdc != null && !fromPdc.isBlank()) return fromPdc;
-
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null || !meta.hasLore()) return null;
-        List<String> lore = meta.getLore();
-        if (lore == null) return null;
-        for (String line : lore) {
-            int index = line.indexOf(LORE_MARKER);
-            if (index < 0) continue;
-            String rest = line.substring(index + LORE_MARKER.length()).trim();
-            if (rest.isEmpty()) continue;
-            return rest.split("\\s+")[0];
-        }
-        return null;
     }
 }
